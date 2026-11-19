@@ -1,0 +1,13 @@
+{
+  "assetBytes": 268435456,
+  "manifestBytes": 33554432,
+  "webPlayerBytes": 33554432,
+  "rangeReadBytes": 33554432,
+  "archiveBytes": 68719476736,
+  "archiveEntries": 250000,
+  "panoramaWidth": 32768,
+  "panoramaPixels": 100000000,
+  "displayImageSide": 8192,
+  "displayImagePixels": 33554432,
+  "tileSide": 1024
+}
