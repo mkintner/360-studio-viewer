@@ -2,6 +2,7 @@ import { BlobReader, Reader, ZipReader, type FileEntry } from '@zip.js/zip.js';
 import { limits } from '../shared/limits';
 import { mediaSignature } from '../shared/media';
 import type { Asset, PackageManifest, Project } from '../shared/model';
+import { savedOpeningView } from '../shared/presentation';
 import { parseManifest } from '../shared/validation';
 import { hashBlob } from './core/hash';
 import { validateMediaBlob } from './core/mediaValidation';
@@ -171,8 +172,12 @@ async function openClientPackage(source: Blob | TourPackageSource): Promise<Open
   try {
     const scene = project.scenes.find(item => item.id === project.presentation.startSceneId)!;
     const level = project.levels.find(item => item.id === scene.levelId);
+    const saved = savedOpeningView(project, scene);
+    const openingLevel = project.levels.find(item => item.id === saved?.levelId);
+    const openingAssetIds = new Set([scene.previewAssetId!, level?.mapAssetId, openingLevel?.mapAssetId]);
     const openingImages = new Map<string, Blob>();
-    for (const id of [scene.previewAssetId!, level?.mapAssetId].filter((id): id is string => !!id)) {
+    for (const id of openingAssetIds) {
+      if (!id) continue;
       const asset = project.assets[id];
       const blob = await archive.readAsset(asset);
       if (typeof createImageBitmap === 'function') {

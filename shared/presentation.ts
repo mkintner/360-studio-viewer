@@ -1,4 +1,10 @@
 import {type Project, type Scene, type Viewpoint} from './model.js';
+export function savedOpeningView(project: Project, scene?: Scene) {
+  const {openingView, startSceneId} = project.presentation;
+  return openingView && openingView.sceneId === startSceneId && openingView.sceneId === scene?.id
+    ? openingView : undefined;
+}
+
 export const normalizedYaw = (yaw: number) => ((yaw + Math.PI) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI)-Math.PI;
 export function clampView(view: Viewpoint, scene?: Scene): Viewpoint {
   const l=scene?.viewLimits;

@@ -102,6 +102,12 @@ const projectSchema = z.object({
     startSceneId: id.optional(), mode: z.enum(['map', 'panorama', 'combined', 'flat']),
     frame: z.enum(['fit', '16:9', '9:16', '1:1', '4:3', '2.35:1']), brandName: string,
     mapLayout: z.enum(['inset', 'split', 'sidebar']).optional(), showLabels: z.boolean().optional(),
+    openingView: z.object({
+      sceneId: id, camera: viewpoint, levelId: id.optional(),
+      mapMain: z.boolean(), detachedMap: z.boolean(), showPinLabels: z.boolean(),
+      inset: z.object({x: fraction, y: fraction, width: fraction.gt(0), height: fraction.gt(0)}).optional(),
+      splitWidth: z.number().int().min(25).max(70).optional(),
+    }).optional(),
     shareClientName: z.boolean().optional(),
     skin: z.object({
       accent: z.enum(skinAccents).optional(),

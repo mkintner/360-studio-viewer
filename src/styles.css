@@ -180,6 +180,22 @@ input[type=checkbox] {accent-color: var(--yellow)}
   .tour-sidebar {max-height: 37dvh; border-right: 0; border-bottom: 1px solid var(--line)}
   .tour-project-details {padding-block: 9px}
   .tour-mini-map {display: none}
+  .stage-inset > .map-pane {grid-template-rows: fit-content(60%) minmax(0, 1fr)}
+  .stage-inset .map-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-content: start;
+    gap: 1px 4px;
+    min-height: 0;
+    padding-block: 1px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .stage-inset .map-toolbar label {max-width: none}
+  .stage-inset .map-toolbar button {white-space: nowrap}
+  .stage-inset .map-toolbar :focus-visible {outline-offset: -2px}
+  .stage-inset .map-simulation-notice {grid-column: 1 / -1; font-size: 11px; line-height: 1.2}
 }
 .scene-caption {display: flex; align-items: center; min-width: 0; gap: 8px}
 .scene-caption svg {flex: 0 0 auto; color: var(--yellow)}

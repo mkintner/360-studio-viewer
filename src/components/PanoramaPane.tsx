@@ -155,7 +155,10 @@ export function PanoramaPane({scene, project, readAsset, onNavigate, onView, ent
     void instance.setPanorama(projectionPanoramaSource(item, assetPath), {position: startingView, zoom: startingView.zoom, transition: false}).then(success => {
       if (loadedMedia.current !== expected || !success) return;
       const selected = sceneForMedia(expected);
-      if (expected.resetOnLoad) applyView(instance, selected?.defaultView ?? item.defaultView);
+      if (expected.resetOnLoad) {
+        const resetView = selected ? current.current.entryView ?? selected.defaultView : item.defaultView;
+        applyView(instance, resetView);
+      }
       expected.ready = true;
       if (selected) current.current.onView({...instance.getPosition(), zoom: instance.getZoomLevel()}, item.id);
       setCompassYaw(instance.getPosition().yaw);

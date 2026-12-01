@@ -22,6 +22,8 @@ The `project` object describes the tour:
 - `infoSpots` can describe supplemental text or media at a scene location. The schema defines additional optional features and their version requirements.
 - `assets` maps asset IDs to metadata. Every entry declares its ID, file path, MIME type, byte size, lowercase SHA-256 digest, kind, and name. Images may also declare pixel dimensions.
 
+A tour can include `presentation.openingView` with the opening scene ID and camera, a browsed floor, and map placement and pin label settings. `inset.width` and `inset.height` are fractions of the space inside the stage margins and controls. `inset.x` and `inset.y` are fractions of the remaining horizontal and vertical space after the inset is sized. `splitWidth` stores the map width as a percentage from 25 through 70. Earlier exports can omit `openingView`.
+
 Yaw and pitch are expressed in radians. Zoom is a value from 0 through 100. See the reader's manifest types and validator for field-level constraints and cross-reference checks.
 
 ## ZIP contents

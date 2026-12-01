@@ -1,4 +1,4 @@
-import {arrivalView,clampView} from '../../shared/presentation';
+import {arrivalView, clampView, savedOpeningView} from '../../shared/presentation';
 import { Aperture, ChevronDown, ChevronLeft, ChevronRight, Compass, FolderOpen, Route, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { version } from '../../package.json';
@@ -11,19 +11,38 @@ import '../styles.css';
 export function TourPlayer({project, readAsset, onOpenPackage, opening = false}: {
   project: Project; readAsset: AssetReader; onOpenPackage?: () => void; opening?: boolean;
 }) {
-  const query=new URLSearchParams(location.search);
-  const initialScene = project.scenes.find(item=>item.id===query.get('scene'))?? project.scenes.find(item => item.id === project.presentation.startSceneId) ?? project.scenes[0];
+  const query = new URLSearchParams(location.search);
+  const linkedScene = project.scenes.find(item => item.id === query.get('scene'));
+  const initialScene = linkedScene ?? project.scenes.find(item => item.id === project.presentation.startSceneId) ?? project.scenes[0];
+  const openingView = project.presentation.openingView;
+  const savedOpening = linkedScene ? undefined : savedOpeningView(project, initialScene);
+  const openingFloor = project.levels.find(item => item.id === savedOpening?.levelId);
+  const startsWithMap = Boolean(openingFloor?.mapAssetId) ||
+    project.levels.some(item => item.id === initialScene?.levelId && item.mapAssetId);
+  const opensFlat = !!openingView && project.presentation.mode === 'flat';
+  const openingMapMain = openingView?.mapMain ?? (project.presentation.mapLayout === 'sidebar');
   const [sceneId, setSceneId] = useState(initialScene?.id);
-  const [levelId, setLevelId] = useState(initialScene?.levelId ?? project.levels[0]?.id);
-  const [mode, setMode] = useState(project.levels.some(l=>l.id===initialScene?.levelId&&l.mapAssetId) ? project.presentation.mode : 'panorama' as DisplayMode);
+  const [levelId, setLevelId] = useState(openingFloor?.id ?? initialScene?.levelId ?? project.levels[0]?.id);
+  const [mode, setMode] = useState<DisplayMode>(opensFlat || startsWithMap ? project.presentation.mode : 'panorama');
   const [frame, setFrame] = useState(project.presentation.frame);
-  const [mapMain, setMapMain] = useState(project.presentation.mapLayout === 'sidebar');
+  const [mapMain, setMapMain] = useState(openingMapMain);
   const openingLayout = project.presentation.mapLayout ?? DEFAULT_TOUR_MAP_LAYOUT;
   const [mapLayout, setMapLayout] = useState<MapLayout>(openingLayout);
-  const [detachedMap, setDetachedMap] = useState(false);
+  const [detachedMap, setDetachedMap] = useState(openingView?.detachedMap ?? false);
   const [showLabels, setShowLabels] = useState(project.presentation.showLabels ?? true);
+  const [showPinLabels, setShowPinLabels] = useState(openingView?.showPinLabels ?? false);
   const [showCompass, setShowCompass] = useState(project.presentation.showCompass ?? false);
-  const [entryView,setEntryView]=useState(()=>{const v=initialScene?.defaultView??neutralView;if(!query.has('scene'))return v;const copy={...v};for(const key of ['yaw','pitch','zoom'] as const){const raw=query.get(key);if(raw!==null&&Number.isFinite(Number(raw)))copy[key]=Number(raw);}return clampView({...copy,yaw:Math.atan2(Math.sin(copy.yaw),Math.cos(copy.yaw))},initialScene);});
+  const [entryView, setEntryView] = useState(() => {
+    const defaultView = initialScene?.defaultView ?? neutralView;
+    const useLinkedCamera = Boolean(linkedScene) || (!openingView && query.has('scene'));
+    if (!useLinkedCamera) return savedOpening ? clampView(savedOpening.camera, initialScene) : defaultView;
+    const requestedView = {...defaultView};
+    for (const key of ['yaw', 'pitch', 'zoom'] as const) {
+      const raw = query.get(key);
+      if (raw !== null && Number.isFinite(Number(raw))) requestedView[key] = Number(raw);
+    }
+    return clampView({...requestedView, yaw: Math.atan2(Math.sin(requestedView.yaw), Math.cos(requestedView.yaw))}, initialScene);
+  });
   const [view, setView] = useState(entryView);
   const [contentPaused,setContentPaused]=useState(false);
   const [stopVisit,setStopVisit]=useState(0);
@@ -47,6 +66,7 @@ export function TourPlayer({project, readAsset, onOpenPackage, opening = false}:
   const sidebarScene = sidebar && mode === 'combined' && !mapMain;
   const sidebarMap = sidebarScene && !detachedMap;
   const panoramaVisible = mode === 'panorama' || (mode === 'combined' && (!sidebar || !mapMain));
+  const pinNames = openingView ? {shown: showPinLabels, change: setShowPinLabels} : undefined;
   const counts = new Map<string, number>();
   if (sidebar) {
     for (const item of project.scenes) {
@@ -98,6 +118,25 @@ export function TourPlayer({project, readAsset, onOpenPackage, opening = false}:
     setMapLayout(next);
   }
 
+  function resetView() {
+    const saved = scene?.id === savedOpening?.sceneId ? savedOpening : undefined;
+    const resetFloor = saved ? openingFloor : undefined;
+    setResetToken(count => count + 1);
+    setMapMain(openingMapMain);
+    setFrame(project.presentation.frame);
+    setMode(opensFlat || mapAvailable || resetFloor?.mapAssetId ? project.presentation.mode : 'panorama');
+    setEntryView(saved ? clampView(saved.camera, scene) : scene?.defaultView ?? neutralView);
+    setPlaying(false);
+    setMapLayout(openingLayout);
+    setDetachedMap(openingView?.detachedMap ?? false);
+    if (openingView) {
+      setShowLabels(project.presentation.showLabels ?? true);
+      setShowPinLabels(openingView.showPinLabels);
+    }
+    const floor = resetFloor?.id ?? scene?.levelId;
+    if (floor) setLevelId(floor);
+  }
+
   const viewerSettings = <>
     {sidebarScene && <button type="button" className="button" onClick={() => setDetachedMap(value => !value)}>
       {detachedMap ? 'Reattach map' : 'Detach map'}
@@ -110,7 +149,7 @@ export function TourPlayer({project, readAsset, onOpenPackage, opening = false}:
     level={level} scene={scene} yaw={view.yaw} setLevel={setLevelId} navigate={id => {
       if (sidebar && mainIsMap) mapToggle.current?.focus();
       navigate(id, true);
-    }} showPinLabels={showLabels} showLevelPicker={!sidebar} showCompass={showCompass} resetToken={resetToken} />;
+    }} showPinLabels={pinNames?.shown ?? showLabels} showLevelPicker={!sidebar} showCompass={showCompass} resetToken={resetToken} />;
 
   return <main className="tour-player" ref={root}>
     <header className="topbar tour-topbar">
@@ -148,7 +187,7 @@ export function TourPlayer({project, readAsset, onOpenPackage, opening = false}:
             changeLayout(next);
             if (next !== 'sidebar') root.current?.querySelector<HTMLElement>('.stage-dock summary[aria-label="Settings"]')?.focus();
           }}
-            showLabels={showLabels} setShowLabels={setShowLabels} allowSidebar extras={viewerSettings} />
+            showLabels={showLabels} setShowLabels={setShowLabels} pinNames={pinNames} allowSidebar extras={viewerSettings} />
         </details>
       </aside>}
       <div className="tour-main">
@@ -161,21 +200,14 @@ export function TourPlayer({project, readAsset, onOpenPackage, opening = false}:
         <Stage mapAvailable={mapAvailable} mode={mode} setMode={changeMode} frame={frame} setFrame={setFrame} mapMain={mapMain}
           cycleMapLayout={{change: cycleMapLayout, disabled: !firstMappedLevel}} detachedMap={detachedMap} settingsExtras={viewerSettings}
           mapLayout={mapLayout} setMapLayout={changeLayout} showLabels={showLabels} setShowLabels={setShowLabels} allowSidebar
+          pinNames={pinNames} openingLayout={openingView}
           map={sidebarMap ? null : map}
           panorama={<PanoramaPane project={project} scene={scene} readAsset={readAsset} onView={next => setView(next)} onNavigate={navigate} entryView={entryView} onReadyChange={setReady} onInteraction={reason=>{setPlaying(false);if(reason==='content'||guided)setContentPaused(true);}} motionPaused={contentPaused||(guided && !playing)} resetToken={resetToken} visible={panoramaVisible} showHotspotLabels={showLabels} showCompass={showCompass} />}
           flat={<FlatPane scene={scene} readAsset={readAsset} showCompass={showCompass} />}
           snapshot={() => {
             void snapshotStage(root.current, project.name).catch(error => setNotice(error.message));
           }}
-          onError={setNotice} reset={() => {
-            setResetToken(count => count + 1);
-            setMapMain(project.presentation.mapLayout === 'sidebar');
-            setFrame(project.presentation.frame);
-            setMode(mapAvailable?project.presentation.mode:'panorama');setEntryView(scene?.defaultView??neutralView);setPlaying(false);
-            setMapLayout(openingLayout);
-            setDetachedMap(false);
-            if (scene?.levelId) setLevelId(scene.levelId);
-          }}>
+          onError={setNotice} reset={resetView}>
           {notice && <div className="notice" role="status"><div>{notice}</div><button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><X size={15} aria-hidden /></button></div>}
         </Stage>
       </div>

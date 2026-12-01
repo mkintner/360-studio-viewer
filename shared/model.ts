@@ -36,11 +36,23 @@ export interface Scene {
 export interface NavigationLink { id: string; fromSceneId: string; toSceneId: string; yaw: number; pitch: number; label: string; arrivalView?: Viewpoint; appearance?: HotspotAppearance; behavior?: HotspotBehavior; geometry?: HotspotGeometry }
 export interface GuidedRoute { sceneIds: string[]; dwellSeconds?: number; stopSeconds?: Record<string, number>; loop?: boolean }
 export interface RotationSettings {enabled: boolean; speed: number; direction: 'clockwise' | 'counterclockwise'; delaySeconds: number; restartOnIdle: boolean}
+export type OpeningInset = {x: number; y: number; width: number; height: number};
+export interface TourOpeningView {
+  sceneId: string;
+  camera: Viewpoint;
+  levelId?: string;
+  mapMain: boolean;
+  detachedMap: boolean;
+  showPinLabels: boolean;
+  inset?: OpeningInset;
+  splitWidth?: number;
+}
 export interface PresentationSettings {
   rotation?: RotationSettings; maintainDirection?: boolean; youtubePlayerOrigin?: string;
   showCompass?: boolean; tripodCover?: TripodCover; map?: MapPresentation;
   startSceneId?: string; mode: DisplayMode; frame: FrameRatio; brandName: string;
   mapLayout?: MapLayout; showLabels?: boolean; shareClientName?: boolean;
+  openingView?: TourOpeningView;
   skin?: TourSkin;
 }
 export interface Publication { slug: string; releaseId: string; access: 'unlisted' | 'password'; url: string; publishedAt: string; name?: string; active?: boolean }

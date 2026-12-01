@@ -7,7 +7,7 @@ A read-only browser player for client tours exported from 360 Studio Builder. Ex
 1. Get the [Ridge Trail sample](samples/sample.360cnerdai) or export a **Client tour package** from 360 Studio Builder.
 2. Download `offline-player.html` from [GitHub Releases](https://github.com/mkintner/360-studio-viewer/releases/latest). Open it in your browser and select the `.360cnerdai` file in its file picker.
 
-The viewer reads local files in the browser. The reader accepts client-tour format versions 1–5. Playback covers the core panorama, map, hotspot and guided-route experience. Use the Studio player for tours that depend on custom skins, timelines, conditional actions or hotspot visibility rules, localization, geographic maps, or scene variant comparison. The standalone viewer plays the base tour without those behaviors. External video requires a network connection and opens or loads on request.
+The viewer reads local files in the browser. The reader accepts client-tour format versions 1–5. Playback covers the core panorama, map, hotspot and guided-route experience. The player uses the saved opening view when a tour includes one. Use the Studio player for tours that depend on custom skins, timelines, conditional actions or hotspot visibility rules, localization, geographic maps, or scene variant comparison. The standalone viewer plays the base tour with standard markers. External video requires a network connection and opens or loads on request.
 
 ## Run or build from source
 

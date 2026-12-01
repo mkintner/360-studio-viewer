@@ -1,7 +1,7 @@
 import {snapshotMedia} from '../viewer/snapshotMedia';
 import { ArrowLeftRight, Expand, Focus, Layers2, Maximize, RectangleHorizontal, Ratio, Camera, Map as MapIcon, Orbit, Settings, Shrink } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type PointerEvent, type ReactNode } from 'react';
-import type { DisplayMode, FrameRatio, MapLayout } from '../../shared/model';
+import type { DisplayMode, FrameRatio, MapLayout, OpeningInset, TourOpeningView } from '../../shared/model';
 
 export const modeLabels: Record<DisplayMode, string> = {map: 'Map', panorama: '360°', combined: 'Map + 360°', flat: 'Flat'};
 export const frameLabels: Record<FrameRatio, string> = {fit: 'Fit', '16:9': '16:9', '9:16': '9:16', '1:1': '1:1', '4:3': '4:3', '2.35:1': '2.35:1'};
@@ -45,26 +45,47 @@ function Options<T extends string>({label, icon, values, value, change}: {label:
 }
 
 type Inset = {x: number; y: number; width: number; height: number};
+const defaultSplitWidth = 36;
+const insetEdge = 12;
+const insetBottom = 58;
 const sizeLabels = {small: 'Small', medium: 'Medium', large: 'Large'};
 function constrain(rect: Inset, canvasWidth: number, canvasHeight: number, minimumY: number): Inset {
-  const maxWidth = Math.max(1, canvasWidth - 24);
-  const maxHeight = Math.max(1, canvasHeight - minimumY - 58);
+  const maxWidth = Math.max(1, canvasWidth - 2 * insetEdge);
+  const maxHeight = Math.max(1, canvasHeight - minimumY - insetBottom);
   const width = Math.min(maxWidth, Math.max(150, rect.width));
   const height = Math.min(maxHeight, Math.max(100, rect.height));
-  return {width, height, x: Math.max(12, Math.min(rect.x, canvasWidth - width - 12)), y: Math.max(minimumY, Math.min(rect.y, canvasHeight - height - 58))};
+  return {width, height, x: Math.max(insetEdge, Math.min(rect.x, canvasWidth - width - insetEdge)),
+    y: Math.max(minimumY, Math.min(rect.y, canvasHeight - height - insetBottom))};
 }
 
-export function StageSettings({mode, setMode, mapLayout, setMapLayout, showLabels, setShowLabels, allowSidebar = false, mapAvailable=true, extras}: {
+function positionInset(saved: OpeningInset, width: number, height: number, minimumY: number): Inset {
+  const availableWidth = Math.max(1, width - 2 * insetEdge);
+  const availableHeight = Math.max(1, height - minimumY - insetBottom);
+  const size = constrain({
+    x: insetEdge, y: minimumY, width: saved.width * availableWidth, height: saved.height * availableHeight,
+  }, width, height, minimumY);
+  return {
+    ...size, x: insetEdge + saved.x * Math.max(0, availableWidth - size.width),
+    y: minimumY + saved.y * Math.max(0, availableHeight - size.height),
+  };
+}
+
+type PinNamesControl = {shown: boolean; change: (show: boolean) => void};
+
+export function StageSettings({mode, setMode, mapLayout, setMapLayout, showLabels, setShowLabels, pinNames, allowSidebar = false, mapAvailable=true, extras}: {
   mode: DisplayMode; setMode: (mode: DisplayMode) => void;
   mapLayout: MapLayout; setMapLayout: (layout: MapLayout) => void;
   showLabels: boolean; setShowLabels: (show: boolean) => void;
+  pinNames?: PinNamesControl;
   allowSidebar?: boolean;mapAvailable?:boolean; extras?: ReactNode;
 }) {
   return <div className="stage-settings">
     {mapAvailable&&<label className="check-row"><input type="checkbox" checked={mode === 'map' || mode === 'combined'}
       onChange={event => setMode(event.target.checked ? 'combined' : 'panorama')} /> Show map</label>}
     <label className="check-row"><input type="checkbox" checked={showLabels}
-      onChange={event => setShowLabels(event.target.checked)} /> Show names</label>
+      onChange={event => setShowLabels(event.target.checked)} /> {pinNames ? 'Show arrow names' : 'Show names'}</label>
+    {mapAvailable && pinNames && <label className="check-row"><input type="checkbox" checked={pinNames.shown}
+      onChange={event => pinNames.change(event.target.checked)} /> Show pin names</label>}
     {mapAvailable&&<label className="field">Map layout<select value={mapLayout} onChange={event => {
       setMode('combined');
       setMapLayout(event.target.value as MapLayout);
@@ -74,20 +95,22 @@ export function StageSettings({mode, setMode, mapLayout, setMapLayout, showLabel
   </div>;
 }
 
-export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLayout, detachedMap = false, mapLayout, setMapLayout, showLabels, setShowLabels, allowSidebar = false, map, panorama, flat, reset, snapshot, onError, children, settingsExtras, mapAvailable=true}: {
+export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLayout, detachedMap = false, mapLayout, setMapLayout, showLabels, setShowLabels, pinNames, allowSidebar = false, openingLayout, map, panorama, flat, reset, snapshot, onError, children, settingsExtras, mapAvailable=true}: {
   mode: DisplayMode; setMode: (mode: DisplayMode) => void; frame: FrameRatio; setFrame: (frame: FrameRatio) => void;
   mapMain: boolean; swap?: () => void; cycleMapLayout?: {change: () => void; disabled: boolean}; detachedMap?: boolean; map: ReactNode; panorama: ReactNode; flat: ReactNode;
   mapLayout: MapLayout; setMapLayout: (layout: MapLayout) => void; allowSidebar?: boolean;mapAvailable?:boolean;
   showLabels: boolean; setShowLabels: (show: boolean) => void;
+  pinNames?: PinNamesControl;
+  openingLayout?: Pick<TourOpeningView, 'inset' | 'splitWidth'>;
   reset: () => void; snapshot: () => void; onError: (message: string) => void; children?: ReactNode; settingsExtras?: ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const gesture = useRef<{x: number; y: number; rect: Inset; resize: boolean} | null>(null);
   const [size, setSize] = useState<keyof typeof sizeLabels>('medium');
-  const [inset, setInset] = useState<Inset>({x: Infinity, y: 12, width: 300, height: 220});
+  const [inset, setInset] = useState<Inset>();
   const [fullscreen, setFullscreen] = useState(false);
-  const [splitWidth, setSplitWidth] = useState(36);
+  const [splitWidth, setSplitWidth] = useState<number>();
   const [bounds, setBounds] = useState({width: 0, height: 0});
 
   useLayoutEffect(() => {
@@ -113,8 +136,13 @@ export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLa
   const split = combined && mapLayout === 'split';
   const mapInset = combined && !mapMain && (sidebar ? detachedMap : !split);
   const panoInset = combined && !split && !sidebar && mapMain;
-  const boundInset = (rect: Inset) => constrain(rect, canvasWidth, canvasHeight, mapMain ? 46 : 12);
-  const shownInset = boundInset(inset);
+  const minimumY = mapMain ? 46 : insetEdge;
+  const boundInset = (rect: Inset) => constrain(rect, canvasWidth, canvasHeight, minimumY);
+  const requestedInset = inset ?? (openingLayout?.inset
+    ? positionInset(openingLayout.inset, canvasWidth, canvasHeight, minimumY)
+    : {x: Infinity, y: insetEdge, width: 300, height: 220});
+  const shownInset = boundInset(requestedInset);
+  const shownSplitWidth = splitWidth ?? openingLayout?.splitWidth ?? defaultSplitWidth;
   const style = {left: shownInset.x, top: shownInset.y, width: shownInset.width, height: shownInset.height};
   function drag(e: PointerEvent<HTMLButtonElement>, resize: boolean) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -147,7 +175,7 @@ export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLa
   return <div className="stage" ref={stage}>
     <div className={`stage-canvas ${split ? 'stage-split' : ''}`} ref={canvas} style={{
       width: canvasWidth, height: canvasHeight,
-      gridTemplateColumns: split ? `minmax(0, ${splitWidth}fr) 10px minmax(0, ${100 - splitWidth}fr)` : undefined,
+      gridTemplateColumns: split ? `minmax(0, ${shownSplitWidth}fr) 10px minmax(0, ${100 - shownSplitWidth}fr)` : undefined,
     }}>
       <div className={`stage-pane ${mapInset ? 'stage-inset' : ''}`} hidden={mode !== 'map' && !(combined && (!sidebar || mapMain || mapInset))} style={mapInset ? style : undefined}>
         {mapInset && handles('Map')}{map}
@@ -156,7 +184,7 @@ export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLa
         {panoInset && handles('360°')}{panorama}
       </div>
       {split && <div className="stage-divider" role="separator" aria-label="Resize map and panorama" aria-orientation="vertical"
-        aria-valuemin={25} aria-valuemax={70} aria-valuenow={splitWidth} aria-valuetext={`${splitWidth}% map width`} tabIndex={0}
+        aria-valuemin={25} aria-valuemax={70} aria-valuenow={shownSplitWidth} aria-valuetext={`${shownSplitWidth}% map width`} tabIndex={0}
         onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
         onPointerMove={event => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId) || !canvas.current) return;
@@ -166,7 +194,7 @@ export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLa
         onKeyDown={event => {
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             event.preventDefault();
-            resizeSplit(splitWidth + (event.key === 'ArrowLeft' ? -3 : 3));
+            resizeSplit(shownSplitWidth + (event.key === 'ArrowLeft' ? -3 : 3));
           } else if (event.key === 'Home' || event.key === 'End') {
             event.preventDefault();
             resizeSplit(event.key === 'Home' ? 25 : 70);
@@ -180,16 +208,16 @@ export function Stage({mode, setMode, frame, setFrame, mapMain, swap, cycleMapLa
       {(mapInset || panoInset) && <Options label="Inset size" icon={Expand} values={sizeLabels} value={size} change={value => {
           const width = {small: 220, medium: 300, large: 420}[value];
           setSize(value);
-          setInset({...inset, width, height: width * .72});
+          setInset({...requestedInset, width, height: width * .72});
         }} />}
       <DockMenu label="Settings" icon={Settings}>{() => <StageSettings
         mapAvailable={mapAvailable} mode={mode} setMode={setMode} mapLayout={mapLayout} setMapLayout={setMapLayout}
-        showLabels={showLabels} setShowLabels={setShowLabels} allowSidebar={allowSidebar} extras={settingsExtras} />}</DockMenu>
+        showLabels={showLabels} setShowLabels={setShowLabels} pinNames={pinNames} allowSidebar={allowSidebar} extras={settingsExtras} />}</DockMenu>
       <IconButton label="Take snapshot" icon={Camera} onClick={snapshot} />
       <IconButton label="Reset view" icon={Focus} onClick={() => {
-        setInset({x: Infinity, y: 12, width: 300, height: 220});
+        setInset(undefined);
         setSize('medium');
-        setSplitWidth(36);
+        setSplitWidth(undefined);
         reset();
       }} />
       <IconButton label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? Shrink : Maximize} onClick={() => {
